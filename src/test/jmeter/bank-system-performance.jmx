@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Bank System Performance Plan" enabled="true">
+      <stringProp name="TestPlan.comments">Simulates deposit, withdraw, and transfer operations for the Bank Management System.</stringProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">false</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments" testname="User Defined Variables" enabled="true">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+      <stringProp name="TestPlan.user_define_classpath"></stringProp>
+    </TestPlan>
+    <hashTree>
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="Initialize bank data" enabled="true">
+        <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller" enabled="true">
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+          <stringProp name="LoopController.loops">1</stringProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">1</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">1</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.duration"></stringProp>
+        <stringProp name="ThreadGroup.delay"></stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <BeanShellSampler guiclass="BeanShellSamplerGui" testclass="BeanShellSampler" testname="Create in-memory accounts" enabled="true">
+          <stringProp name="BeanShellSampler.filename"></stringProp>
+          <stringProp name="BeanShellSampler.parameters"></stringProp>
+          <boolProp name="BeanShellSampler.resetInterpreter">false</boolProp>
+          <stringProp name="BeanShellSampler.query">import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+ConcurrentHashMap accounts = new ConcurrentHashMap();
+for (int i = 1; i &lt;= 100; i++) {
+    String prefix = i &lt; 10 ? "00" : (i &lt; 100 ? "0" : "");
+    accounts.put("ACC-" + prefix + i, new AtomicLong(100000L));
+}
+props.put("bankBalances", accounts);
+SampleResult.setResponseData("Initialized 100 accounts", "UTF-8");
+SampleResult.setSuccessful(true);</stringProp>
+        </BeanShellSampler>
+        <hashTree/>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Concurrent banking users" enabled="true">
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController" testname="Loop Controller" enabled="true">
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+          <stringProp name="LoopController.loops">20</stringProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">30</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">10</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <stringProp name="ThreadGroup.duration"></stringProp>
+        <stringProp name="ThreadGroup.delay"></stringProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      </ThreadGroup>
+      <hashTree>
+        <BeanShellSampler guiclass="BeanShellSamplerGui" testclass="BeanShellSampler" testname="Deposit" enabled="true">
+          <stringProp name="BeanShellSampler.filename"></stringProp>
+          <stringProp name="BeanShellSampler.parameters"></stringProp>
+          <boolProp name="BeanShellSampler.resetInterpreter">false</boolProp>
+          <stringProp name="BeanShellSampler.query">import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+ConcurrentHashMap accounts = (ConcurrentHashMap) props.get("bankBalances");
+if (accounts == null) {
+    throw new IllegalStateException("Bank data was not initialized");
+}
+int accountNumber = 1 + (int) (Math.random() * 100);
+String prefix = accountNumber &lt; 10 ? "00" : (accountNumber &lt; 100 ? "0" : "");
+String accountId = "ACC-" + prefix + accountNumber;
+AtomicLong balance = (AtomicLong) accounts.get(accountId);
+balance.addAndGet(2500L);
+SampleResult.setResponseData("Deposited into " + accountId, "UTF-8");
+SampleResult.setSuccessful(true);</stringProp>
+        </BeanShellSampler>
+        <hashTree/>
+        <BeanShellSampler guiclass="BeanShellSamplerGui" testclass="BeanShellSampler" testname="Withdraw" enabled="true">
+          <stringProp name="BeanShellSampler.filename"></stringProp>
+          <stringProp name="BeanShellSampler.parameters"></stringProp>
+          <boolProp name="BeanShellSampler.resetInterpreter">false</boolProp>
+          <stringProp name="BeanShellSampler.query">import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+ConcurrentHashMap accounts = (ConcurrentHashMap) props.get("bankBalances");
+if (accounts == null) {
+    throw new IllegalStateException("Bank data was not initialized");
+}
+int accountNumber = 1 + (int) (Math.random() * 100);
+String prefix = accountNumber &lt; 10 ? "00" : (accountNumber &lt; 100 ? "0" : "");
+String accountId = "ACC-" + prefix + accountNumber;
+AtomicLong balance = (AtomicLong) accounts.get(accountId);
+while (true) {
+    long current = balance.get();
+    if (current &lt; 1000L) {
+        throw new IllegalStateException("Insufficient funds");
+    }
+    if (balance.compareAndSet(current, current - 1000L)) {
+        break;
+    }
+}
+SampleResult.setResponseData("Withdrew from " + accountId, "UTF-8");
+SampleResult.setSuccessful(true);</stringProp>
+        </BeanShellSampler>
+        <hashTree/>
+        <BeanShellSampler guiclass="BeanShellSamplerGui" testclass="BeanShellSampler" testname="Transfer" enabled="true">
+          <stringProp name="BeanShellSampler.filename"></stringProp>
+          <stringProp name="BeanShellSampler.parameters"></stringProp>
+          <boolProp name="BeanShellSampler.resetInterpreter">false</boolProp>
+          <stringProp name="BeanShellSampler.query">import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+ConcurrentHashMap accounts = (ConcurrentHashMap) props.get("bankBalances");
+if (accounts == null) {
+    throw new IllegalStateException("Bank data was not initialized");
+}
+int fromNumber = 1 + (int) (Math.random() * 100);
+int toNumber = fromNumber == 100 ? 1 : fromNumber + 1;
+String fromPrefix = fromNumber &lt; 10 ? "00" : (fromNumber &lt; 100 ? "0" : "");
+String toPrefix = toNumber &lt; 10 ? "00" : (toNumber &lt; 100 ? "0" : "");
+String fromId = "ACC-" + fromPrefix + fromNumber;
+String toId = "ACC-" + toPrefix + toNumber;
+AtomicLong fromBalance = (AtomicLong) accounts.get(fromId);
+AtomicLong toBalance = (AtomicLong) accounts.get(toId);
+while (true) {
+    long current = fromBalance.get();
+    if (current &lt; 500L) {
+        throw new IllegalStateException("Insufficient funds");
+    }
+    if (fromBalance.compareAndSet(current, current - 500L)) {
+        break;
+    }
+}
+toBalance.addAndGet(500L);
+SampleResult.setResponseData("Transferred from " + fromId + " to " + toId, "UTF-8");
+SampleResult.setSuccessful(true);</stringProp>
+        </BeanShellSampler>
+        <hashTree/>
+        <ResultCollector guiclass="SummaryReport" testclass="ResultCollector" testname="Summary Report" enabled="true">
+          <boolProp name="ResultCollector.error_logging">false</boolProp>
+          <objProp>
+            <name>saveConfig</name>
+            <value class="SampleSaveConfiguration">
+              <time>true</time>
+              <latency>true</latency>
+              <timestamp>true</timestamp>
+              <success>true</success>
+              <label>true</label>
+              <code>true</code>
+              <message>true</message>
+              <threadName>true</threadName>
+              <dataType>true</dataType>
+              <encoding>false</encoding>
+              <assertions>true</assertions>
+              <subresults>true</subresults>
+              <responseData>false</responseData>
+              <samplerData>false</samplerData>
+              <xml>false</xml>
+              <fieldNames>true</fieldNames>
+              <responseHeaders>false</responseHeaders>
+              <requestHeaders>false</requestHeaders>
+              <responseDataOnError>false</responseDataOnError>
+              <saveAssertionResultsFailureMessage>true</saveAssertionResultsFailureMessage>
+              <assertionsResultsToSave>0</assertionsResultsToSave>
+              <bytes>true</bytes>
+              <sentBytes>true</sentBytes>
+              <url>true</url>
+              <threadCounts>true</threadCounts>
+              <idleTime>true</idleTime>
+              <connectTime>true</connectTime>
+            </value>
+          </objProp>
+          <stringProp name="filename"></stringProp>
+        </ResultCollector>
+        <hashTree/>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>
